@@ -38,6 +38,7 @@
       name: p.name, kind: p.kind || 'human', level: p.level || 1, zone: 'orbit', goods: { power: 2, ice: 1, ore: 2, bio: 0 }, data: 1 + (i > 0 ? 1 : 0), vp: 0,
       crew: 4, crewMax: 4, tech: { fab: 0, storm: 0, haul: 0, scout: 0, auto: 0 }, hand: [], goals: [goals[2 * i], goals[2 * i + 1]], rover: '0,0', rode: false, finds: 0, ships: 0, mods: 0, score: null
     }));
+    if (opts.deep) { s.deep = true; s.charters = shuffle(s, D.CHARTERS.map(c => c.id)).slice(0, 3).map(id => ({ id, need: D.charterById[id].per * n + D.charterById[id].extra, done: null })); }
     if (n > 2) s.players.slice(2).forEach(p => p.goods.ice++);
     say(s, -1, 'The tether is open. The storm will drift ' + DIR_NAME[s.storm.dir] + '.');
     return s;
@@ -51,12 +52,14 @@
   const turnsPer = 2;
   function seatAt(s, t) { const n = s.players.length; const lap = Math.floor(t / n), i = t % n; return (s.first + (lap % 2 ? n - 1 - i : i)) % n; }
   const active = s => s.phase === 'play' ? seatAt(s, s.turn) : -1;
+  /* a track's level this turn, counting a rented licence */
+  const lv = (p, t) => Math.max(p.tech[t], p.lic && p.lic.t === t ? p.lic.n : 0);
   const cap = p => 6 + (p.tech.haul >= 1 ? 3 : 0) + (p.store || 0);
   function give(p, g) { for (const k in g) { if (k === 'data') p.data += g[k]; else if (k === 'vp') p.vp += g[k]; else p.goods[k] = Math.min(cap(p), p.goods[k] + g[k]); } }
   const stormy = (s, k) => dist(s.storm.at, k) <= 1;
   const crewCost = (s, act) => Math.min(3, 1 + (s.visits[act] || 0));
-  const rideCost = (s, p) => (s.tether === p.zone || p.tech.haul >= 1) ? 0 : 1;
-  const discount = p => p.tech.fab >= 3 ? 2 : p.tech.fab >= 1 ? 1 : 0;
+  const rideCost = (s, p) => (s.tether === p.zone || lv(p, 'haul') >= 1) ? 0 : 1;
+  const discount = p => lv(p, 'fab') >= 3 ? 2 : lv(p, 'fab') >= 1 ? 1 : 0;
   /* remove n goods from a cost: things you lack first, then what you hold least of */
   function reduce(cost, n, p) {
     const c = Object.assign({}, cost);
@@ -71,12 +74,27 @@
   const pay = (p, c) => { for (const k in c) p.goods[k] -= c[k]; };
   const buildings = (s, i) => ALL.filter(k => s.hex[k].b && s.hex[k].b.o === i);
   const canPlace = (s, k) => k !== '0,0' && !s.hex[k].b && !s.hex[k].find && NEAR[k].some(n => n === '0,0' || s.hex[n].b);
-  const works = (s, k) => { const b = s.hex[k].b; return !stormy(s, k) || s.players[b.o].tech.storm >= 2 || !!(b.m && D.modById[b.m].proof); };
+  const works = (s, k) => { const b = s.hex[k].b; return !stormy(s, k) || lv(s.players[b.o], 'storm') >= 2 || !!(b.m && D.modById[b.m].proof); };
   function output(s, k) { const h = s.hex[k], def = D.BUILD[h.b.k]; if (!def.makes || !works(s, k)) return 0; return 1 + (h.t === def.terrain ? 1 : 0) + (h.b.m ? D.modById[h.b.m].prod || 0 : 0); }
-  function yieldOf(s, i, type) { let n = 0; for (const k of buildings(s, i)) if (s.hex[k].b.k === type) n += output(s, k); return n ? n + (s.players[i].tech.auto >= 2 ? 1 : 0) : 0; }
-  const range = p => 2 + (p.tech.scout >= 1 ? 1 : 0) + (p.tech.scout >= 3 ? 2 : 0);
-  const kinds = p => p.tech.auto >= 3 ? 4 : p.tech.auto >= 1 ? 3 : 2;
-  const importN = p => 2 + (p.tech.haul >= 2 ? 1 : 0);
+  /* the neighbour feeding building k (any owner), or null */
+  const feeder = (s, k) => { const b = s.hex[k].b, f = b && D.FEED[b.k]; return f ? NEAR[k].find(n => s.hex[n].b && D.BUILD[s.hex[n].b.k].makes === f) || null : null; };
+  /* run several kinds at once. Arrays run first, so their power can feed the rest. */
+  function run(s, i, types) {
+    const p = s.players[i], stock = Object.assign({}, p.goods), made = {}, spent = {}, idle = {};
+    for (const type of D.TYPES) {
+      if (!types.includes(type) || !D.BUILD[type].makes) continue;
+      let n = 0; const f = D.FEED[type];
+      const ks = buildings(s, i).filter(k => s.hex[k].b.k === type && output(s, k) > 0).sort((a, b) => output(s, b) - output(s, a));
+      for (const k of ks) { if (s.deep && f && !feeder(s, k)) { if (stock[f] < 1) { idle[type] = (idle[type] || 0) + 1; continue; } stock[f]--; spent[f] = (spent[f] || 0) + 1; } n += output(s, k); }
+      if (n && lv(p, 'auto') >= 2) n++;
+      made[type] = n; const g = D.BUILD[type].makes; stock[g] = Math.min(cap(p), stock[g] + n);
+    }
+    return { stock, made, spent, idle };
+  }
+  const yieldOf = (s, i, type) => run(s, i, [type]).made[type] || 0;
+  const range = p => 2 + (lv(p, 'scout') >= 1 ? 1 : 0) + (lv(p, 'scout') >= 3 ? 2 : 0);
+  const kinds = p => lv(p, 'auto') >= 3 ? 4 : lv(p, 'auto') >= 1 ? 3 : 2;
+  const importN = p => 2 + (lv(p, 'haul') >= 2 ? 1 : 0);
   const stageNeed = s => [0, 2 * s.players.length + 1, 4 * s.players.length + 1];
   const built = s => ALL.filter(k => s.hex[k].b).length;
   const maxBoost = t => D.ACTIONS[t] ? D.ACTIONS[t].max || 2 : 0;
@@ -94,6 +112,13 @@
     if (s.phase !== 'play') return 'The game is over.';
     const i = active(s), p = s.players[i];
     if (a.t === 'ride') { if (p.rode) return 'You can ride the tether once a turn.'; return p.goods.power >= rideCost(s, p) ? '' : 'The car is at the other end: you need 1 power to call it.'; }
+    if (a.t === 'lic') {
+      if (!s.deep) return 'Licences belong to the Expedition rules.';
+      if (p.lic) return 'One licence a turn.';
+      const q = s.players[a.from]; if (!D.TRACKS.includes(a.track) || !Number.isInteger(a.from) || !q || a.from === i) return 'Choose a rival technology.';
+      if (q.tech[a.track] <= p.tech[a.track]) return 'They are not ahead of you there.';
+      return p.data >= 1 ? '' : 'A licence costs 1 data.';
+    }
     if (a.t === 'rest') return D.GOODS.includes(a.good) ? '' : 'Choose a good.';
     const def = D.ACTIONS[a.t]; if (!def) return 'Unknown action.';
     if (def.zone !== p.zone) return def.zone === 'orbit' ? 'You are in the basin. Ride the tether up first.' : 'You are in orbit. Ride the tether down first.';
@@ -126,7 +151,7 @@
         if (!ks.length) return 'Choose what to harvest.';
         if (new Set(ks).size !== ks.length || ks.some(k => !D.BUILD[k] || !D.BUILD[k].makes)) return 'Choose kinds to harvest.';
         if (ks.length > n) return 'You can harvest ' + n + ' kind' + (n > 1 ? 's' : '') + '.';
-        return ks.every(k => yieldOf(s, i, k) > 0) ? '' : 'Nothing to harvest there right now.';
+        const made = run(s, i, ks).made; return ks.every(k => made[k] > 0) ? '' : 'Nothing to harvest there right now.';
       }
       case 'survey':
         if (!a.hex || !s.hex[a.hex] || !s.hex[a.hex].find) return 'Choose a find on the map.';
@@ -155,6 +180,7 @@
       say(s, i, 'rides ' + (p.zone === 'orbit' ? 'up to the station' : 'down to the basin') + (c ? ', paying 1 power' : ''));
       return s;
     }
+    if (a.t === 'lic') { p.data--; s.players[a.from].data++; p.lic = { t: a.track, n: s.players[a.from].tech[a.track] }; say(s, i, 'licenses ' + D.TECH[a.track].name + ' ' + p.lic.n + ' from ' + s.players[a.from].name + ' for 1 data'); return s; }
     if (a.t === 'rest') { give(p, { [a.good]: 1 }); say(s, i, 'rests and scrounges 1 ' + D.goodWord(a.good, 1)); }
     else {
       const cost = costOf(s, i, a);
@@ -174,7 +200,7 @@
         }
         case 'build': {
           pay(p, cost); const def = D.BUILD[a.kind]; s.hex[a.hex].b = { o: i, k: a.kind };
-          const v = def.vp + (p.tech.fab >= 2 ? 1 : 0); p.vp += v; if (a.kind === 'habitat') p.crewMax++;
+          const v = def.vp + (lv(p, 'fab') >= 2 ? 1 : 0); p.vp += v; if (a.kind === 'habitat') p.crewMax++;
           say(s, i, 'builds ' + (a.kind === 'drill' ? 'an ' : 'a ') + def.name.toLowerCase() + ' for ' + v + ' VP', a.hex);
           const rivals = NEAR[a.hex].filter(k => s.hex[k].b && s.hex[k].b.o !== i).sort((x, y) => ring(x) - ring(y) || (x < y ? -1 : 1)).slice(0, 2);
           for (const k of rivals) {
@@ -185,9 +211,9 @@
           if (s.stage < 3 && built(s) >= need[s.stage]) { s.stage++; p.vp += 3; s.players.forEach(x => x.data++); say(s, i, 'brings the settlement to stage ' + s.stage + ': +3 VP. Everyone gains 1 data'); }
           break;
         }
-        case 'harvest': { const g = {}; for (const k of a.kinds) g[D.BUILD[k].makes] = yieldOf(s, i, k); give(p, g); say(s, i, 'harvests ' + list(g)); break; }
+        case 'harvest': { const r = run(s, i, a.kinds), g = {}; for (const k in r.made) g[D.BUILD[k].makes] = r.made[k]; p.goods = r.stock; say(s, i, 'harvests ' + list(g) + (sum(r.spent) ? ', using ' + list(r.spent) : '')); break; }
         case 'survey': {
-          const f = D.FINDS[s.hex[a.hex].find]; delete s.hex[a.hex].find; p.rover = a.hex; p.finds++; give(p, f.give); if (p.tech.scout >= 2) give(p, { vp: 1, data: 1 });
+          const f = D.FINDS[s.hex[a.hex].find]; delete s.hex[a.hex].find; p.rover = a.hex; p.finds++; give(p, f.give); if (lv(p, 'scout') >= 2) give(p, { vp: 1, data: 1 });
           say(s, i, 'finds ' + f.name.toLowerCase() + ': ' + list(f.give), a.hex); break;
         }
         case 'install': {
@@ -197,11 +223,20 @@
         }
       }
     }
-    p.rode = false; s.turn++;
+    p.rode = false; delete p.lic; if (s.deep) charters(s); s.turn++;
     if (s.turn >= turnsPer * s.players.length) endRound(s);
     return s;
   }
 
+  /* a met charter pays its biggest contributors: 5 VP, then 2 VP. Ties share the full amount. */
+  function charters(s) {
+    for (const c of s.charters) {
+      if (c.done) continue; const what = D.charterById[c.id].what, n = s.players.map((_, i) => count(s, i, what)); if (n.reduce((a, b) => a + b, 0) < c.need) continue;
+      const top = Math.max(...n), next = Math.max(0, ...n.filter(x => x < top)); c.done = n.map(x => x === top ? 5 : x && x === next ? 2 : 0);
+      say(s, -1, 'The colony completes the “' + D.charterById[c.id].name + '” charter.');
+      c.done.forEach((v, i) => { if (v) { s.players[i].vp += v; say(s, i, 'earns ' + v + ' VP from the charter'); } });
+    }
+  }
   function stormNext(s) {
     let at = s.storm.at;
     for (let n = 0; n < 2; n++) { const [q, r] = pos(at), d = DIRS[s.storm.dir], to = key(q + d[0], r + d[1]); at = s.hex[to] ? to : key(-q || 0, -r || 0); }
@@ -234,6 +269,7 @@
   function count(s, i, what) {
     const p = s.players[i], mine = buildings(s, i);
     if (D.BUILD[what]) return mine.filter(k => s.hex[k].b.k === what).length;
+    if (what === 'linked') return mine.filter(k => feeder(s, k)).length;
     if (what === 'centre') return mine.filter(k => ring(k) === 1).length;
     if (what === 'rim') return mine.filter(k => ring(k) === 3).length;
     if (what === 'levels') return sum(p.tech);
@@ -266,7 +302,7 @@
     v.seat = seat; return v;
   }
 
-  const E = { R, DIRS, DIR_NAME, ALL, NEAR, pos, key, dist, ring, sum, create, apply, why, active, seatAt, cap, stormy, stormNext, crewCost, rideCost, costOf, afford, buildings, canPlace, output, yieldOf, works, range, kinds, importN, stageNeed, built, count, goalVp, habitatVp, scoreOf, ranking, network, view, clone, list, turnsPer, maxBoost };
+  const E = { R, DIRS, DIR_NAME, ALL, NEAR, pos, key, dist, ring, sum, create, apply, why, active, seatAt, cap, stormy, stormNext, crewCost, rideCost, costOf, afford, buildings, canPlace, output, run, feeder, lv, yieldOf, works, range, kinds, importN, stageNeed, built, count, goalVp, habitatVp, scoreOf, ranking, network, view, clone, list, turnsPer, maxBoost };
   root.HDEngine = E;
   if (typeof module !== 'undefined') module.exports = E;
 })(typeof window !== 'undefined' ? window : globalThis);

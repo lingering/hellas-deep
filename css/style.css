@@ -105,6 +105,9 @@ label{font-weight:600;font-size:15px}
 .card small{font-size:14px;color:var(--soft)}
 .card.hot{border-color:#69b96a}
 
+.wide{grid-column:1/-1}.cards.three{grid-template-columns:repeat(3,minmax(0,1fr))}.card.still:hover{background:var(--card)}
+.share{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#ead5c9;box-shadow:0 0 0 1px #8a6a70}.share i{border-right:1px solid #2a1220}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;text-decoration:underline}
 #turn{background:#fff;border-radius:14px;padding:14px;display:grid;gap:12px}
 #turn .cards{margin-top:0}
 .cards.one{grid-template-columns:minmax(0,1fr)}
@@ -154,5 +157,6 @@ tr.tot td{font-weight:700;font-size:22px;border-top:2px solid var(--ink)}
  #game.composing{padding-bottom:48vh}
  .zone header svg.st{width:84px}
 }
+@media(max-width:560px){.cards.three{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:420px){.cards{grid-template-columns:minmax(0,1fr)}#turn .cards{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

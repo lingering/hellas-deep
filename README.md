@@ -8,6 +8,10 @@ An original strategy board game for 1 to 4 players, played in the browser. Rival
 - **On one screen**, passing the device around
 - **In an online room**: one person opens a room and sends the invite link
 
+## Two sets of rules
+
+**Standard** is the lighter game. **Expedition** adds supply lines between buildings, licences to use a rival's technology, and three shared town charters. Choose on the start page.
+
 ## Put it on GitHub Pages
 
 1. Create a repository (for example `hellas-deep`) and add everything in this folder to its root.
@@ -35,4 +39,4 @@ GitHub Pages only serves files, so players' browsers connect directly to each ot
 | `js/net.js` | Online rooms |
 | `js/ui.js` | The screen |
 
-`node tests/simulate.js 12` plays 108 complete games between bots, checks the rules hold, and prints balance figures.
+`node tests/simulate.js 12` plays 216 complete games between bots, checks the rules hold, and prints balance figures.

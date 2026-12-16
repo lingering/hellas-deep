@@ -100,6 +100,20 @@
     { id: 'g13', name: 'Good company',      what: 'mixed',   rate: 2, max: 8, text: '2 VP per building next to a rival building' }
   ];
 
+  /* Expedition rules: what a producer must be fed when it runs, unless it is linked on the map */
+  const FEED = { drill: 'power', quarry: 'power', garden: 'ice' };
+  /* Expedition rules: colony-wide targets. need = per player * players + extra */
+  const CHARTERS = [
+    { id: 'c1', name: 'Power grid',      what: 'array',   per: 1, extra: 1, text: 'solar arrays' },
+    { id: 'c2', name: 'Waterworks',      what: 'drill',   per: 1, extra: 1, text: 'ice drills' },
+    { id: 'c3', name: 'Market gardens',  what: 'garden',  per: 1, extra: 1, text: 'glasshouses' },
+    { id: 'c4', name: 'New arrivals',    what: 'habitat', per: 1, extra: 1, text: 'habitats' },
+    { id: 'c5', name: 'Trade route',     what: 'ships',   per: 2, extra: 2, text: 'orders filled' },
+    { id: 'c6', name: 'Basin atlas',     what: 'finds',   per: 2, extra: 0, text: 'finds surveyed' },
+    { id: 'c7', name: 'Institute',       what: 'levels',  per: 2, extra: 2, text: 'tech levels' },
+    { id: 'c8', name: 'Joined-up town',  what: 'linked',  per: 2, extra: 0, text: 'linked buildings' }
+  ];
+
   const ACTIONS = {
     import:   { zone: 'orbit', name: 'Import',   hint: 'Take 2 goods of your choice.', boost: '+1 good' },
     research: { zone: 'orbit', name: 'Research', hint: 'Gain 2 data, then you may buy one tech level.', boost: '+2 data' },
@@ -111,8 +125,8 @@
     install:  { zone: 'basin', name: 'Install',  hint: 'Fit a module you drafted to a building.', boost: 'owe 1 good less', max: 1 }
   };
 
-  const D = { GOODS, GOOD_NAME, BUILD, TYPES, TERRAIN, TECH, TRACKS, TECH_COST, TECH_VP, MODS, SHIPS, SHIP_NAME, FINDS, GOALS, ACTIONS,
-    modById: Object.fromEntries(MODS.map(m => [m.id, m])), shipById: Object.fromEntries(SHIPS.map(s => [s.id, s])), goalById: Object.fromEntries(GOALS.map(g => [g.id, g])) };
+  const D = { GOODS, GOOD_NAME, BUILD, TYPES, TERRAIN, TECH, TRACKS, TECH_COST, TECH_VP, MODS, FEED, CHARTERS, SHIPS, SHIP_NAME, FINDS, GOALS, ACTIONS,
+    modById: Object.fromEntries(MODS.map(m => [m.id, m])), shipById: Object.fromEntries(SHIPS.map(s => [s.id, s])), charterById: Object.fromEntries(CHARTERS.map(c => [c.id, c])), goalById: Object.fromEntries(GOALS.map(g => [g.id, g])) };
   D.goodWord = (g, n) => g === 'vp' ? 'VP' : g === 'data' ? 'data' : g === 'bio' ? (n === 1 ? 'crop' : 'crops') : D.GOOD_NAME[g].toLowerCase();
   root.HDData = D;
   if (typeof module !== 'undefined') module.exports = D;

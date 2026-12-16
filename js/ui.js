@@ -14,7 +14,7 @@ let mode = 'local';      // local | host | guest
 let seat = -1;           // my seat online
 let sel = null;          // action being put together
 let hist = [];           // undo (local only)
-let peek = false, tab = 'local', botTimer = 0, mapReady = false, ended = false, spot = null;
+let licOpen = false, peek = false, tab = 'local', botTimer = 0, mapReady = false, ended = false, spot = null;
 let net = null, room = null;   // room: {code, seats:[{name, kind, token, level, id}], rounds, status}
 let form = store.get('form') || { rounds: 8, seats: [{ kind: 'human', name: 'Ada' }, { kind: 'bot2', name: 'Orrin' }, { kind: 'bot1', name: 'Vesper' }, { kind: 'off', name: 'Tamsin' }], name: '' };
 const token = store.get('token') || (() => { const t = N.rid(16); store.set('token', t); return t; })();
@@ -34,7 +34,7 @@ function drawPane() {
   const sv = store.get('save'), hs = store.get('hostsave');
   $('resume').hidden = !(sv && sv.s && sv.s.phase === 'play') && !(hs && hs.s && hs.s.phase === 'play') || !!room;
   $('resume').innerHTML = (sv && sv.s && sv.s.phase === 'play' ? `<div class="row"><span style="flex:1">Saved game: round ${+sv.s.round} of ${+sv.s.rounds}</span><button class="btn" data-do="resume">Continue</button></div>` : '') + (hs && hs.s && hs.s.phase === 'play' && N.supported() ? `<div class="row"><span style="flex:1">Your online room ${esc(hs.room.code)}: round ${+hs.s.round}</span><button class="btn" data-do="rehost">Reopen</button></div>` : '');
-  const len = `<label>Length<select id="rounds" data-f="rounds">${[[6, 'Short: 6 rounds'], [8, 'Standard: 8 rounds'], [10, 'Long: 10 rounds']].map(o => `<option value="${o[0]}" ${+form.rounds === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>`;
+  const len = `<label>Length<select id="rounds" data-f="rounds">${[[6, 'Short: 6 rounds'], [8, 'Standard: 8 rounds'], [10, 'Long: 10 rounds']].map(o => `<option value="${o[0]}" ${+form.rounds === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label><label>Rules<select id="deep" data-f="deep"><option value="">Standard</option><option value="1" ${form.deep ? 'selected' : ''}>Expedition: heavier</option></select></label>`;
   if (tab === 'local') {
     $('pane').innerHTML = form.seats.map((p, i) => `<div class="seat">${mark(i)}<input type="text" id="nm${i}" data-f="name" data-i="${i}" maxlength="16" value="${esc(p.name)}" aria-label="Name of player ${i + 1}" ${p.kind === 'off' ? 'disabled' : ''}><select id="kd${i}" data-f="kind" data-i="${i}" aria-label="Who plays seat ${i + 1}">${[['human', 'Person'], ['bot1', 'Computer, easy'], ['bot2', 'Computer, hard'], ['off', 'Empty']].map(o => `<option value="${o[0]}" ${p.kind === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>`).join('') + `<div class="row">${len}<button class="btn" data-do="start" style="flex:1 1 160px;align-self:end">Start game</button></div><p class="note" id="msg">Several people can share this screen and take turns.</p>`;
   } else if (!N.supported()) {
@@ -49,12 +49,12 @@ function lobby(len) {
   const isHost = mode === 'host', link = location.href.split('#')[0] + '#join-' + room.code, n = room.seats.filter(x => x.kind !== 'open').length;
   $('pane').innerHTML = `<div class="row" style="justify-content:space-between"><div><p class="note">Room code</p><p class="code">${esc(room.code)}</p></div><button class="btn alt" data-do="copy" data-v="${esc(link)}">Copy invite link</button></div>` +
     room.seats.map((p, i) => `<div class="seat">${mark(i)}<b>${p.kind === 'open' ? '<span class="note">Waiting for a player</span>' : esc(p.name) + (p.kind === 'human' && p.on === false ? ' (away)' : '')}</b>${isHost && i ? `<select id="ls${i}" data-f="lseat" data-i="${i}" aria-label="Seat ${i + 1}">${[['open', 'Open seat'], ['bot1', 'Computer, easy'], ['bot2', 'Computer, hard']].concat(p.kind === 'human' ? [['human', 'Player']] : []).map(o => `<option value="${o[0]}" ${(p.kind === 'bot' ? 'bot' + p.level : p.kind) === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>` : `<span class="note">${p.kind === 'bot' ? 'Computer' : i ? '' : 'Host'}</span>`}</div>`).join('') +
-    `<div class="row">${isHost ? len + `<button class="btn" data-do="go" style="flex:1 1 140px;align-self:end" ${n < 2 ? 'disabled' : ''}>Start game</button>` : '<p style="flex:1">The host will start the game.</p>'}<button class="btn alt" data-do="leave" style="align-self:end">Leave</button></div><p class="note" id="msg">${STAT[room.status] || ''}</p>`;
+    `<div class="row">${isHost ? len + `<button class="btn" data-do="go" style="flex:1 1 140px;align-self:end" ${n < 2 ? 'disabled' : ''}>Start game</button>` : `<p style="flex:1">${room.deep ? 'Expedition rules. ' : ''}The host will start the game.</p>`}<button class="btn alt" data-do="leave" style="align-self:end">Leave</button></div><p class="note" id="msg">${STAT[room.status] || ''}</p>`;
 }
 
 /* ---------- online ---------- */
 const pubSeats = () => room.seats.map(x => ({ name: x.name, kind: x.kind, level: x.level, on: x.kind === 'human' ? x.on : undefined }));
-const pushLobby = () => { room.seats.forEach((x, i) => x.id && net.send(x.id, { k: 'lobby', seats: pubSeats(), rounds: +form.rounds, code: room.code, you: i })); if (!S) drawPane(); };
+const pushLobby = () => { room.seats.forEach((x, i) => x.id && net.send(x.id, { k: 'lobby', seats: pubSeats(), rounds: +form.rounds, deep: !!form.deep, code: room.code, you: i })); if (!S) drawPane(); };
 const pushState = () => { room.seats.forEach((x, i) => x.id && net.send(x.id, { k: 'state', s: E.view(S, i), on: room.seats.map(y => y.kind !== 'human' || y.on !== false) })); store.set('hostsave', S.phase === 'play' ? { s: S, room: { code: room.code, seats: room.seats.map(x => ({ name: x.name, kind: x.kind, level: x.level, token: x.token })) } } : null); };
 function openRoom(code, seats) {
   mode = 'host'; seat = 0; room = { code, seats, status: 'wait' };
@@ -87,7 +87,7 @@ function joinRoom(code) {
     status(r) { if (!room) return; room.status = r; if (S) toast(STAT[r]); else drawPane(); },
     msg(m) {
       if (!room) return;
-      if (m.k === 'lobby' && Array.isArray(m.seats)) { room.seats = m.seats; room.status = 'joined'; seat = m.you | 0; if (!S) drawPane(); }
+      if (m.k === 'lobby' && Array.isArray(m.seats)) { room.seats = m.seats; room.deep = !!m.deep; room.status = 'joined'; seat = m.you | 0; if (!S) drawPane(); }
       else if (m.k === 'full') { leave(); tab = 'online'; drawPane(); $('msg').textContent = STAT.full; }
       else if (m.k === 'err') toast(m.m);
       else if (m.k === 'state' && m.s && Array.isArray(m.s.players)) { const first = !S; seat = m.s.seat | 0; room.on = m.on; S = m.s; sel = null; if (first) enter(); else draw(); }
@@ -127,7 +127,7 @@ function targets() {
 function describe(k) {
   const h = S.hex[k]; if (k === '0,0') return 'Tether foot: the settlement starts here.';
   let t = D.TERRAIN[h.t]; const best = D.TYPES.find(x => D.BUILD[x].terrain === h.t);
-  if (h.b) { const o = E.output(S, k), m = h.b.m && D.modById[h.b.m], mk = D.BUILD[h.b.k].makes; t = `${S.players[h.b.o].name}’s ${D.BUILD[h.b.k].name.toLowerCase()} on ${t.toLowerCase()}` + (mk ? `, makes ${o} ${D.goodWord(mk, o)}` : `, ${E.habitatVp(S, k)} VP from neighbours at the end`) + (m ? `. ${m.name}: ${m.text}` : ''); }
+  if (h.b) { const o = E.output(S, k), m = h.b.m && D.modById[h.b.m], mk = D.BUILD[h.b.k].makes; t = `${S.players[h.b.o].name}’s ${D.BUILD[h.b.k].name.toLowerCase()} on ${t.toLowerCase()}` + (mk ? `, makes ${o} ${D.goodWord(mk, o)}` : `, ${E.habitatVp(S, k)} VP from neighbours at the end`) + (S.deep && D.FEED[h.b.k] ? (E.feeder(S, k) ? ', linked' : `, needs 1 ${D.goodWord(D.FEED[h.b.k], 1)} to run`) : '') + (m ? `. ${m.name}: ${m.text}` : ''); }
   else t += best === 'habitat' ? ': no building makes extra here.' : `: ${D.BUILD[best].name.toLowerCase()}s make +1 here.`;
   if (h.find) t += ` ${D.FINDS[h.find].name}: ${E.list(D.FINDS[h.find].give)} for the first rover.`;
   return t + (E.stormy(S, k) ? ' Under the storm.' : '');
@@ -139,6 +139,7 @@ function drawMap() {
   $('tiles').innerHTML = E.ALL.map(k => `<g transform="${tr(k)}">${A.tile(S.hex[k].t)}</g>`).join('');
   $('pieces').innerHTML = E.ALL.map(k => { const h = S.hex[k]; return h.b ? `<g transform="${tr(k)}">${A.piece(h.b.k, h.b.o, h.b.m)}</g>` : h.find ? `<g transform="${tr(k)}">${A.find(h.find)}</g>` : ''; }).join('') +
     S.players.map((p, i) => { const same = S.players.filter((q, j) => j < i && q.rover === p.rover).length, [x, y] = A.xy(p.rover); return `<g transform="translate(${(x + (same % 2 ? 19 : -19)).toFixed(1)} ${(y + (same > 1 ? 24 : -26)).toFixed(1)})">${A.rover(i)}</g>`; }).join('');
+  $('links').innerHTML = S.deep ? E.ALL.filter(k => E.feeder(S, k)).map(k => { const [x, y] = A.xy(k), [u, v] = A.xy(E.feeder(S, k)), l = `M${x.toFixed(1)} ${(y + 12).toFixed(1)}L${u.toFixed(1)} ${(v + 12).toFixed(1)}`; return `<path d="${l}" stroke="#2a1220" stroke-width="13"/><path d="${l}" stroke="${D.FEED[S.hex[k].b.k] === 'ice' ? '#c9f0fc' : '#ffd23f'}" stroke-width="7"/>`; }).join('') : '';
   const [sx, sy] = A.xy(S.storm.at), nx = E.stormNext(S), [ex, ey] = A.xy(nx);
   $('storm').style.transform = `translate(${sx}px,${sy}px)`;
   const dv = A.xy(E.DIRS[S.storm.dir].join(',')), ang = Math.atan2(dv[1], dv[0]);
@@ -160,14 +161,15 @@ const shipCard = (id, o = {}) => { const s = D.shipById[id]; return s ? `<button
 const modCard = (id, o = {}) => { const m = D.modById[id]; return m ? `<button class="card ${o.sel ? 'sel' : ''}" data-do="${o.act || 'mod'}" data-v="${id}" id="${o.pre || 'm'}-${id}"><span class="top"><b>${m.name}</b><span class="vp">${m.vp} VP</span></span><span>${m.text}</span><small>For ${m.on === 'any' ? 'any building' : (m.on === 'drill' ? 'an ' : 'a ') + D.BUILD[m.on].name.toLowerCase()}${m.tier > 1 ? ', stage 2' : ''}</small><span>${cost(o.cost || m.cost, o.p)}</span></button>` : ''; };
 function drawOffers() {
   const i = meIdx(), p = S.players[i];
-  $('offers').innerHTML = `<div><h2>Station orders</h2><div class="cards">${S.ships.map((s, j) => shipCard(s, { act: 'goship', pre: 'os', hot: p && E.afford(p, D.shipById[s].need) })).join('')}</div></div><div><h2>Modules to draft</h2><div class="cards">${S.market.map(m => modCard(m, { act: 'gomod', pre: 'om' })).join('')}</div></div>`;
+  const ch = S.deep ? `<div class="wide"><h2>Town charters</h2><div class="cards three">${S.charters.map(c => { const C = D.charterById[c.id]; if (!C) return ''; const n = S.players.map((_, j) => E.count(S, j, C.what)), tot = E.sum(n); return `<div class="card still"><span class="top"><b>${C.name}</b><span class="vp">${c.done ? 'Met' : '5 / 2 VP'}</span></span><span>${c.done ? S.players.map((q, j) => c.done[j] ? `${esc(q.name)} +${+c.done[j]}` : '').filter(Boolean).join(', ') : `${tot} of ${+c.need} ${C.text}`}</span><span class="share" aria-hidden="true">${n.map((x, j) => `<i style="width:${Math.min(100, 100 * x / Math.max(c.need, tot))}%;background:${A.COL[j]}"></i>`).join('')}</span><small>${S.players.map((q, j) => `${esc(q.name)} ${n[j]}`).join(', ')}</small></div>`; }).join('')}</div></div>` : '';
+  $('offers').innerHTML = ch + `<div><h2>Station orders</h2><div class="cards">${S.ships.map((s, j) => shipCard(s, { act: 'goship', pre: 'os', hot: p && E.afford(p, D.shipById[s].need) })).join('')}</div></div><div><h2>Modules to draft</h2><div class="cards">${S.market.map(m => modCard(m, { act: 'gomod', pre: 'om' })).join('')}</div></div>`;
 }
 function composer() {
   const a = E.active(S);
   if (S.phase === 'end') { const w = E.ranking(S)[0]; return `<h2>${esc(S.players[w].name)} wins</h2><p>The colony is built. See how the points fell.</p><button class="btn" data-do="results">Show final scores</button>`; }
   const p = S.players[a];
   if (!myTurn()) { const away = room && (mode === 'host' ? room.seats[a].kind === 'human' && room.seats[a].on === false : room.on && room.on[a] === false); return `<h2>${esc(p.name)} is ${p.kind === 'bot' ? 'planning' : 'choosing'}…</h2><p>${esc(lastLine())}</p>${away ? `<p class="err">${esc(p.name)} is disconnected.</p>${mode === 'host' ? '<button class="btn" data-do="sub">Let a computer play for them</button>' : ''}` : ''}`; }
-  if (!sel) return `<h2>${humans() > 1 && mode === 'local' ? esc(p.name) + ', your turn' : 'Your turn'}</h2><p>${S.turn < S.players.length ? 'First' : 'Second'} action this round, with ${p.crew} crew ready. Choose an action ${p.zone === 'orbit' ? 'on the station, or ride down to the basin' : 'in the basin, or ride up to the station'}.</p><div><p style="margin-bottom:6px">Or rest, using no crew, for 1 good:</p><div class="seg">${D.GOODS.map(g => `<button data-do="rest" data-v="${g}" id="rest-${g}">${ic(g)} ${D.GOOD_NAME[g]}</button>`).join('')}</div></div>`;
+  if (!sel) return `<h2>${humans() > 1 && mode === 'local' ? esc(p.name) + ', your turn' : 'Your turn'}</h2><p>${S.turn < S.players.length ? 'First' : 'Second'} action this round, with ${p.crew} crew ready. Choose an action ${p.zone === 'orbit' ? 'on the station, or ride down to the basin' : 'in the basin, or ride up to the station'}.</p><div><p style="margin-bottom:6px">Or rest, using no crew, for 1 good:</p><div class="seg">${D.GOODS.map(g => `<button data-do="rest" data-v="${g}" id="rest-${g}">${ic(g)} ${D.GOOD_NAME[g]}</button>`).join('')}</div></div>${licences(p, a)}`;
   const d = D.ACTIONS[sel.t], b = boostN(), act = Object.assign({}, sel, { boost: b }), base = E.crewCost(S, sel.t);
   const here = d.zone === p.zone; let body = '';
   const dis = b + E.importN(p);
@@ -175,12 +177,19 @@ function composer() {
   if (sel.t === 'research') body = `<p class="note">You will have ${p.data + 2 + 2 * b} data.</p><div class="cards one">${D.TRACKS.map(t => { const lv = p.tech[t], T = D.TECH[t], no = E.why(S, Object.assign({}, act, { track: t })); return `<button class="card ${sel.track === t ? 'sel' : ''}" data-do="set" data-k="track" data-v="${t}" id="tr-${t}" ${lv > 2 || (here && no) ? 'disabled' : ''}><span class="top"><b>${T.name} ${lvl(lv)}</b>${lv < 3 ? `<span>${D.TECH_COST[lv]} ${ic('data')}</span>` : ''}</span><span>${lv < 3 ? T.lv[lv] : 'Complete'}</span>${lv < 3 && lv + 1 > S.stage ? `<small>Opens at settlement stage ${lv + 1}</small>` : ''}</button>`; }).join('')}</div>`;
   if (sel.t === 'draft') body = `<div class="cards">${S.market.map(m => modCard(m, { sel: sel.card === m, act: 'setcard', pre: 'dm' })).join('')}</div>`;
   if (sel.t === 'deliver') body = `<div class="cards">${S.ships.map(s => shipCard(s, { sel: sel.ship === s, act: 'setship', pre: 'ds', p, cost: E.costOf(S, a, { t: 'deliver', ship: s, boost: b }) })).join('')}</div>`;
-  if (sel.t === 'build') body = `<div class="cards one">${D.TYPES.map(k => { const B0 = D.BUILD[k], c = E.costOf(S, a, { t: 'build', kind: k, boost: b }); return `<button class="card ${sel.kind === k ? 'sel' : ''}" data-do="set" data-k="kind" data-v="${k}" id="bk-${k}"><span class="pick"><svg class="sp" viewBox="-40 -34 80 68" aria-hidden="true">${A.piece(k, a)}</svg><span style="flex:1"><span class="top"><b>${B0.name}</b><span class="vp">${B0.vp + (p.tech.fab >= 2 ? 1 : 0)} VP</span></span>${cost(c, p)}<br><small>${B0.makes ? `Makes ${D.GOOD_NAME[B0.makes].toLowerCase()}, best on ${D.TERRAIN[B0.terrain].toLowerCase()}` : '+1 crew. End: 1 VP per kind of producer beside it'}</small></span></span></button>`; }).join('')}</div>`;
-  if (sel.t === 'harvest') { const n = E.kinds(p) + b; body = `<p class="note">Choose up to ${n} kinds.</p><div class="cards">${D.TYPES.filter(k => D.BUILD[k].makes).map(k => { const y = E.yieldOf(S, a, k), g = D.BUILD[k].makes, over = Math.max(0, p.goods[g] + y - E.cap(p)); return `<button class="card ${sel.kinds.includes(k) ? 'sel' : ''}" data-do="kindt" data-v="${k}" id="hk-${k}" ${y ? '' : 'disabled'}><b>${D.BUILD[k].name}s</b><span>${y ? `+${y} ${ic(g)}` : 'Nothing ready'}</span>${over ? `<small>${over} will not fit in storage</small>` : ''}</button>`; }).join('')}</div>`; }
+  if (sel.t === 'build') body = `<div class="cards one">${D.TYPES.map(k => { const B0 = D.BUILD[k], c = E.costOf(S, a, { t: 'build', kind: k, boost: b }); return `<button class="card ${sel.kind === k ? 'sel' : ''}" data-do="set" data-k="kind" data-v="${k}" id="bk-${k}"><span class="pick"><svg class="sp" viewBox="-40 -34 80 68" aria-hidden="true">${A.piece(k, a)}</svg><span style="flex:1"><span class="top"><b>${B0.name}</b><span class="vp">${B0.vp + (p.tech.fab >= 2 ? 1 : 0)} VP</span></span>${cost(c, p)}<br><small>${B0.makes ? `Makes ${D.GOOD_NAME[B0.makes].toLowerCase()}, best on ${D.TERRAIN[B0.terrain].toLowerCase()}${S.deep && D.FEED[k] ? `. Runs on ${D.GOOD_NAME[D.FEED[k]].toLowerCase()}` : ''}` : '+1 crew. End: 1 VP per kind of producer beside it'}</small></span></span></button>`; }).join('')}</div>`;
+  if (sel.t === 'harvest') { const n = E.kinds(p) + b, R0 = E.run(S, a, sel.kinds); body = `<p class="note">Choose up to ${n} kinds.${S.deep ? ' Unlinked drills and quarries each use 1 power, unlinked glasshouses 1 ice. Solar arrays run first.' : ''}</p><div class="cards">${D.TYPES.filter(k => D.BUILD[k].makes).map(k => { const on = sel.kinds.includes(k), R1 = on ? R0 : E.run(S, a, sel.kinds.concat(k)), y = R1.made[k] || 0, idle = R1.idle[k] || 0, g = D.BUILD[k].makes, over = Math.max(0, p.goods[g] + y - E.cap(p)); return `<button class="card ${sel.kinds.includes(k) ? 'sel' : ''}" data-do="kindt" data-v="${k}" id="hk-${k}" ${y || on ? '' : 'disabled'}><b>${D.BUILD[k].name}s</b><span>${y ? `+${y} ${ic(g)}` : 'Nothing ready'}</span>${over && !S.deep ? `<small>${over} will not fit in storage</small>` : ''}${idle ? `<small>${idle} without ${D.GOOD_NAME[D.FEED[k]].toLowerCase()}</small>` : ''}</button>`; }).join('')}</div>${E.sum(R0.spent) ? `<p class="note">This uses ${E.list(R0.spent)}.</p>` : ''}`; }
   if (sel.t === 'survey') body = `<p>${sel.hex && S.hex[sel.hex].find ? `${D.FINDS[S.hex[sel.hex].find].name}: ${E.list(D.FINDS[S.hex[sel.hex].find].give)}.` : here && targets().length ? 'Tap a glowing find on the map.' : 'No find is in reach of your rover. Boosting adds range.'}</p>`;
   if (sel.t === 'install') body = p.hand.length ? `<div class="cards">${p.hand.map(m => modCard(m, { sel: sel.card === m, act: 'setcard', pre: 'im', p, cost: E.costOf(S, a, { t: 'install', card: m, boost: b }) })).join('')}</div>` : '';
   const why = E.why(S, act), max = E.maxBoost(sel.t);
   return `<div class="head"><h2>${d.name}</h2><button class="link" data-do="cancel">Back</button></div><p>${d.hint}</p>${body}<div><p style="margin-bottom:6px">Add crew to boost (you have ${p.crew}):</p><div class="seg">${Array.from({ length: max + 1 }, (_, i) => `<button class="${b === i ? 'sel' : ''}" data-do="boost" data-v="${i}" id="bo-${i}" ${base + i > p.crew && i ? 'disabled' : ''}>${i ? `+${i} crew<br>${boostText(d.boost, i)}` : 'No boost'}</button>`).join('')}</div></div><button class="btn" id="confirm" data-do="confirm" ${why ? 'disabled' : ''}>${confirmText(act)} for ${base + b} crew</button>${why ? `<p class="note" id="why">${esc(why)}</p>` : ''}`;
+}
+function licences(p, a) {
+  if (!S.deep) return '';
+  if (p.lic) return `<p><b>${D.TECH[p.lic.t].name} ${+p.lic.n}</b> is licensed for this action.</p>`;
+  const best = D.TRACKS.map(t => { const lv = S.players.map((q, j) => j === a ? 0 : q.tech[t]), n = Math.max(...lv); return { t, n, from: lv.indexOf(n) }; }).filter(x => x.n > p.tech[x.t]);
+  if (!best.length) return '';
+  return `<details id="lics" ${licOpen ? 'open' : ''}><summary>License a rival technology: 1 data, for this action</summary><div class="cards one" style="margin-top:8px">${best.map(x => `<button class="card" id="li-${x.t}" data-do="lic" data-v="${x.t}" data-from="${x.from}" ${p.data < 1 ? 'disabled' : ''}><span class="top"><b>${D.TECH[x.t].name} ${x.n}</b><span>pays ${esc(S.players[x.from].name)}</span></span><small>${D.TECH[x.t].lv.slice(0, x.n).join('. ')}</small></button>`).join('')}</div></details>`;
 }
 const boostText = (t, i) => t.replace(/\d+/, n => n * i);
 const confirmText = a => a.t === 'research' && !a.track ? 'Just gather data' : D.ACTIONS[a.t].name;
@@ -228,6 +237,7 @@ function rules() {
   <h3>Settlement stages</h3><p>With ${'2 buildings per player plus 1'} the settlement reaches stage 2; with 4 per player plus 1, stage 3. Whoever places that building earns 3 VP and everyone gains 1 data. Tech level 2 and advanced modules need stage 2. Tech level 3 needs stage 3.</p>
   <h3>The storm</h3><p>The storm covers seven hexes. Buildings under it make nothing. After each round it moves two hexes along the arrow, wrapping to the far side at the edge. Then each building under it needs 1 power in repairs, or costs its owner 1 VP. It also uncovers a new find.</p>
   <h3>Technology</h3><ul>${D.TRACKS.map(t => `<li><b>${D.TECH[t].name}.</b> ${D.TECH[t].lv.map((x, i) => `${i + 1}: ${x}`).join('. ')}.</li>`).join('')}</ul><p style="margin-top:6px">Levels cost 2, 4 and 6 data. A track is worth 1, 3 or 7 VP at the end for reaching level 1, 2 or 3.</p>
+  <h3>Expedition rules (optional, heavier)</h3><ul><li><b>Supply lines.</b> Drills and quarries run on power; glasshouses run on ice. A building beside any building that makes what it needs, even a rival’s, is linked and runs free. Otherwise it uses 1 of that good each time you harvest it, or stays idle. Links are drawn on the map. Solar arrays always run free, and run first.</li><li><b>Licences.</b> Once a turn, before your action, pay a rival 1 data to use their level in one technology for that action.</li><li><b>Town charters.</b> Three targets for the whole colony. When one is met, the biggest contributor scores 5 VP and the next 2 VP. Ties all score.</li></ul>
   <h3>Final scoring</h3><ul><li>VP earned during play from buildings, orders, modules and finds</li><li>Each habitat: 1 VP for every different kind of producer beside it, whoever owns them</li><li>Your largest connected group of buildings: 1 VP per building</li><li>Technology, module bonuses and your two private goals</li><li>1 VP for every 4 goods and data left over</li></ul><p style="margin-top:10px">Ties go to the crew with more buildings, then more goods.</p>`);
 }
 let tt; function toast(t) { if (!t) return; $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 3200); }
@@ -245,12 +255,13 @@ const DO = {
   rehost() { const h = store.get('hostsave'); const st = h.s; openRoom(h.room.code, h.room.seats.map((x, i) => Object.assign({ on: i === 0 || x.kind !== 'human' }, x))); S = st; enter(); },
   join() { const c = $('code').value.trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(c)) { $('msg').textContent = 'Room codes have 5 letters or digits.'; $('msg').className = 'err'; return; } form.name = tidy(form.name) || 'Guest'; store.set('form', form); joinRoom(c); },
   copy(v) { const ok = () => toast('Invite link copied'); navigator.clipboard ? navigator.clipboard.writeText(v).then(ok, () => toast(v)) : toast(v); },
-  go() { const ps = room.seats.filter(x => x.kind !== 'open'); room.seats = ps; S = E.create({ seed: seed(), rounds: +form.rounds, players: ps.map(x => ({ name: x.name, kind: x.kind, level: x.level })) }); pushState(); enter(); },
+  go() { const ps = room.seats.filter(x => x.kind !== 'open'); room.seats = ps; S = E.create({ seed: seed(), rounds: +form.rounds, deep: !!form.deep, players: ps.map(x => ({ name: x.name, kind: x.kind, level: x.level })) }); pushState(); enter(); },
   leave, sub() { const i = E.active(S), n = E.clone(S); n.players[i].kind = 'bot'; n.players[i].level = 2; commit(n); },
   quit() { dialog(`<h2>Leave this game?</h2><p>${mode === 'local' ? 'It is saved on this device, so you can continue later.' : mode === 'host' ? 'The room closes for everyone until you reopen it from the start page.' : 'You can rejoin with the same room code.'}</p><div class="row" style="margin-top:16px"><button class="btn" data-do="quityes">Leave</button><button class="btn alt" data-do="close">Stay</button></div>`); },
   quityes() { $('dlg').close(); if (room) leave(); else home(); },
   act(v) { sel && sel.t === v ? (sel = null, draw()) : choose(v); },
   goship(v) { choose('deliver', { ship: v }); }, gomod(v) { choose('draft', { card: v }); },
+  lic(v, el) { sel = null; act({ t: 'lic', track: v, from: +el.dataset.from }); },
   ride() { sel = null; act({ t: 'ride' }); }, rest(v) { act({ t: 'rest', good: v }); },
   cancel() { sel = null; draw(); }, peek() { peek = true; draw(); },
   boost(v) { sel.boost = +v; trim(); draw(); },
@@ -263,17 +274,18 @@ const DO = {
   confirm() { act(Object.assign({}, sel, { boost: boostN() })); }
 };
 const seed = () => crypto.getRandomValues(new Int32Array(1))[0] || 1;
-function begin(ps) { store.set('form', form); mode = 'local'; S = E.create({ seed: seed(), rounds: +form.rounds, players: ps.map((x, i) => ({ name: tidy(x.name) || defNames[i], kind: x.kind === 'human' ? 'human' : 'bot', level: x.kind === 'bot2' ? 2 : 1 })) }); store.set('save', { s: S }); enter(); }
+function begin(ps) { store.set('form', form); mode = 'local'; S = E.create({ seed: seed(), rounds: +form.rounds, deep: !!form.deep, players: ps.map((x, i) => ({ name: tidy(x.name) || defNames[i], kind: x.kind === 'human' ? 'human' : 'bot', level: x.kind === 'bot2' ? 2 : 1 })) }); store.set('save', { s: S }); enter(); }
 document.addEventListener('click', e => { const el = e.target.closest('[data-do]'); if (!el || el.disabled) return; const f = DO[el.dataset.do]; if (f) f(el.dataset.v, el); });
 document.addEventListener('keydown', e => { const el = e.target.closest && e.target.closest('.hex'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); DO.hex(null, el); } if (e.key === 'Escape' && sel && !$('dlg').open) DO.cancel(); if (e.key === 'Enter' && e.target.id === 'code') DO.join(); });
 document.addEventListener('input', e => {
   const k = e.target.dataset && e.target.dataset.f, i = +e.target.dataset.i, v = e.target.value; if (!k) return;
-  if (k === 'name') form.seats[i].name = v; if (k === 'myname') form.name = v; if (k === 'rounds') { form.rounds = +v; }
+  if (k === 'name') form.seats[i].name = v; if (k === 'myname') form.name = v; if (k === 'rounds') form.rounds = +v; if (k === 'deep') { form.deep = v === '1'; if (room) pushLobby(); }
   if (k === 'kind') { const was = form.seats[i]; if ((was.kind === 'human') !== (v === 'human') && (botNames.includes(was.name) || defNames.includes(was.name))) was.name = (v === 'human' ? defNames : botNames)[i]; was.kind = v; drawPane(); }
   if (k === 'lseat') { const x = room.seats[i]; if (x.id && v !== 'human') { const id = x.id; x.id = null; net.send(id, { k: 'full' }); } Object.assign(x, v === 'open' ? { kind: 'open', name: '', token: null } : v === 'human' ? {} : { kind: 'bot', level: v === 'bot2' ? 2 : 1, name: uniq(botNames[i], i), token: null }); pushLobby(); }
   store.set('form', form);
 });
 $('map').addEventListener('pointerover', e => { const el = e.target.closest('.hex'); if (el && S && e.pointerType === 'mouse') $('info').textContent = describe(el.dataset.hex); });
+document.addEventListener('toggle', e => { if (e.target.id === 'lics') licOpen = e.target.open; }, true);
 addEventListener('beforeunload', e => { if (mode === 'host' && S && S.phase === 'play') e.preventDefault(); });
 if (invite()) tab = 'online';
 home();
