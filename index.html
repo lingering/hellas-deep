@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hellas Deep</title>
+<meta name="claude:search" content="Hellas Deep is an original strategy board game played in the browser, for one to four players. Crews share a Mars colony: they ride a tether between an orbital station and a crater floor, place workers, build on a hex map, harvest goods, fill orders and dodge a moving dust storm. Play computer rivals, pass one device around, or open an online room. Dusty red scene with drawn buildings. Worker placement, engine building, euro game.">
+<meta name="description" content="An original Mars colony strategy game for 1 to 4 players, in the browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M14 1 4 14h6l-2 9L20 9h-7z" fill="#f2b01e" stroke="#6b3b00" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+    <symbol id="i-ice" viewBox="0 0 24 24"><path d="M12 1.5 20 8v8l-8 6.5L4 16V8z" fill="#9fdcf2" stroke="#1d5a75" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 1.5 9 9l-5-1M9 9l3 13.5M9 9l11-1" fill="none" stroke="#1d5a75" stroke-width="1"/></symbol>
+    <symbol id="i-ore" viewBox="0 0 24 24"><path d="M3 16 7 6l8-3 6 7-2 9-9 3z" fill="#b4553a" stroke="#4a1a10" stroke-width="1.4" stroke-linejoin="round"/><path d="m7 6 5 6 9-2M12 12l-2 10" fill="none" stroke="#4a1a10" stroke-width="1"/><path d="m8 7 6-3 1 1-3 5z" fill="#e7a184"/></symbol>
+    <symbol id="i-bio" viewBox="0 0 24 24"><path d="M12 22c0-7 0-9-1-12" fill="none" stroke="#1e5b2c" stroke-width="2" stroke-linecap="round"/><path d="M11 11C4 11 3 6 3 3c5 0 8 2 8 8z" fill="#5fb35a" stroke="#1e5b2c" stroke-width="1.3"/><path d="M12 15c0-6 4-8 9-8 0 5-3 8-9 8z" fill="#86cf6f" stroke="#1e5b2c" stroke-width="1.3"/></symbol>
+    <symbol id="i-data" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" fill="#e8dcf5" stroke="#4b2a66" stroke-width="1.5"/><path d="M7 16v-3m5 3V8m5 8v-6" stroke="#4b2a66" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-crew" viewBox="0 0 24 24"><path d="M3 22c0-5 3-8 9-8s9 3 9 8z" fill="currentColor"/><circle cx="12" cy="8.5" r="7" fill="currentColor"/><path d="M7.5 8.5c0-3 2-4 4.5-4s4.5 1 4.5 4-2 3.5-4.5 3.5-4.5-.5-4.5-3.5z" fill="#8fd4f3"/></symbol>
+    <symbol id="i-vp" viewBox="0 0 24 24"><path d="M5 2v21" stroke="#3a1426" stroke-width="2.4" stroke-linecap="round"/><path d="M6 3h15l-4 5 4 5H6z" fill="#d9336f" stroke="#3a1426" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<section id="home">
+  <div id="poster" aria-hidden="true"></div>
+  <div id="setup">
+    <h1>Hellas Deep</h1>
+    <p>Build a colony on the floor of the deepest crater on Mars. Haul goods up the tether, outguess the storm, and leave the biggest mark. One to four players, 20 to 60 minutes.</p>
+    <div id="resume" hidden></div>
+    <div class="tabs" role="tablist">
+      <button id="tab-local" role="tab" data-do="tab" data-v="local" aria-selected="true">This device</button>
+      <button id="tab-online" role="tab" data-do="tab" data-v="online" aria-selected="false">Online room</button>
+    </div>
+    <div id="pane"></div>
+    <p class="foot"><button class="link" data-do="rules">How to play</button></p>
+  </div>
+</section>
+
+<section id="game" hidden>
+  <header id="bar"></header>
+  <div id="table">
+    <div id="scene">
+      <div id="orbit" class="zone"></div>
+      <div id="mapwrap">
+        <div id="tether"><i></i><button id="car" data-do="ride"></button></div>
+        <svg id="map" viewBox="-345 -312 690 624" role="group" aria-label="Map of the basin"></svg>
+        <p id="info" aria-live="polite"></p>
+      </div>
+      <div id="basin" class="zone"></div>
+      <div id="offers"></div>
+    </div>
+    <aside id="side">
+      <div id="turn"></div>
+      <div id="me"></div>
+      <div id="rivals"></div>
+      <div id="log"></div>
+    </aside>
+  </div>
+</section>
+
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/bot.js"></script>
+<script src="js/art.js"></script>
+<script src="js/net.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
